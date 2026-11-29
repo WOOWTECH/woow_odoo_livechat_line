@@ -54,12 +54,38 @@ class DiscussChannel(models.Model):
         'line_processed_message_ids', 'line_reply_token', 'line_reply_token_at',
     ))
 
+    # The Live Chat channel of a LINE conversation decides which official
+    # account's credentials _notify_line_user reads (with sudo()) to reply.
+    # Once a conversation is bound to a LINE user, only trusted code and Live
+    # Chat managers may point it at another channel; conversations without a
+    # LINE user are not affected. A conversation can only be created already
+    # bound by setting line_user_id, which _LINE_PROTECTED_FIELDS guards for
+    # explicit values, context defaults and merged (personal) defaults alike.
+    _LINE_BOUND_FIELDS = frozenset(('livechat_channel_id',))
+
+    def _line_is_trusted_writer(self):
+        return self.env.su or self.env.user.has_group('im_livechat.im_livechat_group_manager')
+
     def _line_check_protected_fields(self, vals_list):
-        if self.env.su or self.env.user.has_group('im_livechat.im_livechat_group_manager'):
+        if self._line_is_trusted_writer():
             return
         for vals in vals_list:
             if self._LINE_PROTECTED_FIELDS & set(vals):
                 raise AccessError(_('Only Live Chat managers can change LINE conversation fields.'))
+
+    def _line_check_bound_fields(self, vals):
+        """Refuse moving a LINE conversation to another Live Chat channel.
+
+        Writing the value a conversation already has is allowed.
+        """
+        names = self._LINE_BOUND_FIELDS & set(vals)
+        if not names or self._line_is_trusted_writer():
+            return
+        for name in names:
+            value = vals[name]
+            new_id = value.id if isinstance(value, models.BaseModel) else (value or False)
+            if any(channel.line_user_id and channel[name].id != new_id for channel in self.sudo()):
+                raise AccessError(_('Only Live Chat managers can move a LINE conversation to another Live Chat channel.'))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -104,6 +130,7 @@ class DiscussChannel(models.Model):
 
     def write(self, vals):
         self._line_check_protected_fields([vals])
+        self._line_check_bound_fields(vals)
         return super().write(vals)
 
     # Bounded so this column does not grow forever on a long-lived
