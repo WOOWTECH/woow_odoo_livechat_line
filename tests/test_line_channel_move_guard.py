@@ -37,7 +37,10 @@ class TestLineConversationChannelGuard(TransactionCase):
             'livechat_channel_id': cls.home.id, 'livechat_active': True,
             'livechat_operator_id': cls.operator.partner_id.id,
             'line_user_id': line_user_id,
-            'channel_member_ids': [(0, 0, {'partner_id': cls.operator.partner_id.id})],
+            # Both are members, so core record rules let both write the session;
+            # what differs is only the LINE guard.
+            'channel_member_ids': [(0, 0, {'partner_id': cls.operator.partner_id.id}),
+                                   (0, 0, {'partner_id': cls.manager.partner_id.id})],
         })
 
     def _no_line_requests(self):
