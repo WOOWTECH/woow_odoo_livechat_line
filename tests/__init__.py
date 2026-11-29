@@ -18,3 +18,4 @@ from . import test_push_guard_and_log_redaction
 from . import test_reply_token_first
 from . import test_candidate_security
 from . import test_review_followup
+from . import test_line_channel_move_guard

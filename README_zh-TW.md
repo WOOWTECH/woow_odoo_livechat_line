@@ -415,6 +415,10 @@ odoo --test-enable -i woow_odoo_livechat_line \
 
 ## 變更紀錄
 
+### 18.0.2.0.8
+
+- 已綁定 LINE 使用者的對話，只有 Live Chat 管理員或系統程式能改它所屬的 Live Chat 頻道；一般客服人員仍可編輯對話的其他內容，未綁定 LINE 的對話不受影響
+
 ### 18.0.2.0.5
 
 - 回覆優先用 LINE 回覆權杖（reply token）：客人傳訊息或按選單（postback）後，Odoo 在 50 秒內送出的第一則回覆（客服或 AI）改用 LINE 回覆 API 送出，**不計入官方帳號的每月訊息額度**；權杖過期、已被使用或被 LINE 拒絕時才改用推播（push）。網路無回應時不再補推，避免客人收到兩次
