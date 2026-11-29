@@ -1,6 +1,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 
 class LineGuestLinkPartnerWizard(models.TransientModel):
@@ -26,8 +27,13 @@ class LineGuestLinkPartnerWizard(models.TransientModel):
         Also creates/binds a line.user record in woow_line_base to maintain
         the LINE identity linked to the partner.
         """
+        if not self.env.su and not self.env.user.has_group('woow_line_base.group_line_manager'):
+            raise AccessError('Only LINE managers can bind LINE identities.')
+        self.check_access('write')
+        self.guest_id.check_access('read')
+        self.partner_id.check_access('read')
         self.ensure_one()
-        self.guest_id.write({
+        self.guest_id.sudo().write({
             'line_partner_id': self.partner_id.id,
             'name': self.partner_id.name,
         })

@@ -63,8 +63,44 @@ class DiscussChannel(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        self._line_check_protected_fields(vals_list)
+        defaults = {field: self.env.context['default_' + field]
+                    for field in self._LINE_PROTECTED_FIELDS
+                    if 'default_' + field in self.env.context}
+        self._line_check_protected_fields([defaults] + vals_list)
         return super().create(vals_list)
+
+    def _add_missing_default_values(self, values):
+        # Validate the exact values the ORM will create, after default_get has
+        # merged context, personal ir.default and model defaults. Checking only
+        # create's explicit vals/context leaves the personal-default RPC open.
+        values = super()._add_missing_default_values(values)
+        protected_values = {
+            name: value for name, value in values.items()
+            if name in self._LINE_PROTECTED_FIELDS
+            if value not in (False, None, '')
+            # The model's empty deduplication history is a harmless default.
+            if not (name == 'line_processed_message_ids' and value == '[]')
+        }
+        self._line_check_protected_fields([protected_values])
+        return values
+
+    def _create_attachments_for_post(self, values_list, extra_list):
+        # Odoo 18 core ignores info['mimetype'] in the attachment triple.
+        # Restrict the hook to LINE conversations; never trust a context flag.
+        if self.sudo().line_user_id:
+            allowed = {
+                'image/jpeg', 'image/png', 'image/gif', 'video/mp4',
+                'audio/m4a', 'audio/x-m4a', 'audio/mp4', 'audio/mpeg', 'application/pdf',
+            }
+            values_list = [dict(values) for values in values_list]
+            for values, extra in zip(values_list, extra_list):
+                info = extra[3] or {}
+                mimetype = (info.get('mimetype') or self.env['ir.attachment']._compute_mimetype(values)).lower().strip()
+                # Preserve ordinary media uploads; downgrade sniffed HTML/SVG.
+                if mimetype not in allowed:
+                    mimetype = 'text/plain'
+                values['mimetype'] = mimetype
+        return super()._create_attachments_for_post(values_list, extra_list)
 
     def write(self, vals):
         self._line_check_protected_fields([vals])
@@ -264,8 +300,18 @@ class DiscussChannel(models.Model):
         # Get base URL for attachments
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
 
-        # Process attachments
+        # mail.message attachment_ids is RPC controlled. Verify the parent
+        # before generating a public download token or using sudo credentials.
         for attachment in message.attachment_ids:
+            belongs_to_channel = (
+                attachment.res_model == 'discuss.channel' and attachment.res_id == self.id)
+            if attachment.res_model == 'mail.message':
+                owner = self.env['mail.message'].sudo().browse(attachment.res_id).exists()
+                belongs_to_channel = bool(owner and owner.model == 'discuss.channel'
+                                          and owner.res_id == self.id)
+            if not belongs_to_channel:
+                _logger.warning('LINE: Skipping attachment outside conversation id=%s', attachment.id)
+                continue
             mimetype = attachment.mimetype or ''
 
             # Ensure attachment has access_token for public URL access
