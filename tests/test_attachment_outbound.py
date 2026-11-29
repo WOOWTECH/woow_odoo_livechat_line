@@ -41,7 +41,9 @@ class TestOutboundAttachmentConversion(TransactionCase):
 
     def _convert(self, mimetype, filename, body='<p>hi</p>'):
         """Run the real dispatch for one attachment, return the LINE messages."""
-        message = self.env['mail.message'].create({
+        # Arrange the fixture without auto-sending; dispatch is exercised once
+        # below, with both network boundaries mocked.
+        message = self.env['mail.message'].with_context(from_line_webhook=True).create({
             'model': 'discuss.channel', 'res_id': self.channel.id,
             'body': body, 'message_type': 'comment',
         })

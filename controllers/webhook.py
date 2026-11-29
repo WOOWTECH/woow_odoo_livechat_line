@@ -405,9 +405,9 @@ class LineWebhookController(http.Controller):
             )
             if download_result:
                 filename, content, mimetype = download_result
-                # Use attachments parameter with (name, content) tuple
+                # Preserve the inert MIME type through the attachment metadata hook
                 # This bypasses the filter that blocks attachment_ids
-                attachment_ids = [(filename, content)]
+                attachment_ids = [(filename, content, {'mimetype': mimetype})]
                 # Leave body empty for all media types - Odoo Discuss
                 # renders attachment cards with proper icons and file viewer
                 body = ''
@@ -529,6 +529,16 @@ class LineWebhookController(http.Controller):
             else:
                 filename = f'line_content_{message_id}'
                 mimetype = 'application/octet-stream'
+
+        safe_mimetypes = {
+            'image/jpeg', 'image/png', 'image/gif', 'video/mp4',
+            'audio/m4a', 'audio/x-m4a', 'audio/mp4', 'audio/mpeg', 'application/pdf',
+        }
+        mimetype = mimetype.lower().strip()
+        if mimetype not in safe_mimetypes:
+            # text/plain prevents Odoo from re-sniffing octet-stream as HTML
+            # or SVG under sudo. Keep the original bytes downloadable.
+            mimetype = 'text/plain'
 
         _logger.info('LINE webhook: Prepared content mimetype=%s, size=%s',
                     mimetype, len(content))

@@ -1,6 +1,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 
 class MailGuest(models.Model):
@@ -25,6 +26,9 @@ class MailGuest(models.Model):
 
     def action_link_to_partner(self):
         """Open wizard to link guest to a partner."""
+        if not self.env.su and not self.env.user.has_group('woow_line_base.group_line_manager'):
+            raise AccessError('Only LINE managers can bind LINE identities.')
+        self.check_access('read')
         self.ensure_one()
         return {
             'name': 'Link to Contact',
