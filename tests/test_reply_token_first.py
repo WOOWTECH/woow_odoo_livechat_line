@@ -139,14 +139,14 @@ class TestReplyTokenFirst(TransactionCase):
         calls = self._send(reply=400)
         self.assertEqual(len(calls['reply']), 1)
         self.assertEqual(len(calls['push']), 1)
-        self.assertEqual(self._notices('未能送達'), 0)
+        self.assertEqual(self._notices('did not reach LINE'), 0)
 
     def test_reply_without_response_is_not_pushed_again(self):
         self.channel._line_store_reply_token('rt_timeout')
         calls = self._send(reply=requests.exceptions.ConnectTimeout('boom'))
         self.assertEqual(len(calls['reply']), 1)
         self.assertEqual(calls['push'], [], 'pushing after an unknown reply outcome could duplicate it')
-        self.assertEqual(self._notices('網路錯誤'), 1)
+        self.assertEqual(self._notices('network error'), 1)
 
     def test_ttl_zero_disables_replies(self):
         self.env['ir.config_parameter'].sudo().set_param('woow_odoo_livechat_line.reply_token_ttl', '0')
@@ -168,12 +168,32 @@ class TestReplyTokenFirst(TransactionCase):
         limit = '{"message":"You have reached your monthly limit."}'
         self._send(push=429, push_text=limit)
         self._send(push=429, push_text=limit)
+        self.assertEqual(self._notices('message quota'), 1)
+        self.assertEqual(self._notices('returned an error'), 0, 'no generic notice on top')
+
+    def test_notices_follow_the_language_of_the_staff_member(self):
+        self.env['res.lang']._activate_lang('zh_TW')
+        self.operator.lang = 'zh_TW'
+        limit = '{"message":"You have reached your monthly limit."}'
+        with patch(POST, side_effect=lambda url, **kw: (
+                mock_line_token_response() if 'oauth/accessToken' in url else _Resp(429, limit))):
+            self.channel.with_user(self.operator).message_post(
+                body=Markup('<p>報告</p>'), message_type='comment', subtype_xmlid='mail.mt_comment')
         self.assertEqual(self._notices('訊息額度已用完'), 1)
-        self.assertEqual(self._notices('LINE API 回應失敗'), 0, 'no generic notice on top')
+        self.assertEqual(self._notices('這則訊息未能送達 LINE'), 1)
+        self.assertEqual(self._notices('message quota'), 0)
+
+    def test_a_notice_from_before_the_english_source_still_counts(self):
+        old = ('⚠️ 這則訊息未能送達 LINE：本月 LINE 官方帳號的訊息額度已用完（HTTP 429），這則推播送不出去。'
+               '其他訊息要等下個月額度重置，或到 LINE Official Account Manager 升級方案。')
+        self.channel.with_context(from_line_webhook=True).message_post(
+            body=old, message_type='comment', subtype_xmlid='mail.mt_comment')
+        self._send(push=429, push_text='{"message":"You have reached your monthly limit."}')
+        self.assertEqual(self._notices('message quota'), 0, 'the earlier notice is recent enough')
 
     def test_other_429_keeps_generic_notice(self):
         self._send(push=429, push_text='{"message":"Too many requests"}')
-        self.assertEqual(self._notices('訊息額度已用完'), 0)
+        self.assertEqual(self._notices('message quota'), 0)
         self.assertEqual(self._notices('HTTP 429'), 1)
 
     def test_employee_cannot_plant_a_reply_token(self):
