@@ -220,3 +220,64 @@ msgstr ""
 #: model:ir.model.fields,field_description:woow_odoo_livechat_line.field_im_livechat_channel__line_webhook_url
 msgid "Webhook URL"
 msgstr ""
+
+#. module: woow_odoo_livechat_line
+#. odoo-python
+#: code:addons/woow_odoo_livechat_line/models/discuss_channel.py:0
+msgid "This month's message quota of the LINE Official Account is used up (HTTP 429), so this push message cannot be sent. Replies sent within 1 minute after the customer writes or taps the menu are not affected (replies do not count towards the quota); other messages have to wait until the quota resets next month, or upgrade the plan in LINE Official Account Manager."
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#. odoo-python
+#: code:addons/woow_odoo_livechat_line/models/discuss_channel.py:0
+msgid "⚠️ This message did not reach LINE: %(reason)s"
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#. odoo-python
+#: code:addons/woow_odoo_livechat_line/models/discuss_channel.py:0
+msgid "The LINE access token could not be obtained. Check that the LINE Channel ID / Secret are correct."
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#. odoo-python
+#: code:addons/woow_odoo_livechat_line/models/discuss_channel.py:0
+msgid "The LINE API did not answer (network error); the customer may not have received it."
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#. odoo-python
+#: code:addons/woow_odoo_livechat_line/models/discuss_channel.py:0
+msgid "The LINE API returned an error (HTTP %(status)s)."
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#. odoo-python
+#: code:addons/woow_odoo_livechat_line/models/discuss_channel.py:0
+msgid "The LINE API did not answer (network error)."
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#: model:ir.module.module,shortdesc:base.module_woow_odoo_livechat_line
+msgid "LiveChat LINE Integration"
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#: model:ir.module.module,summary:base.module_woow_odoo_livechat_line
+msgid "Integrate LINE Messaging API with Odoo LiveChat"
+msgstr ""
+
+#. module: woow_odoo_livechat_line
+#: model:ir.module.module,description:base.module_woow_odoo_livechat_line
+msgid ""
+"\n"
+"This module integrates LINE Messaging API with Odoo LiveChat,\n"
+"allowing customer service agents to handle LINE messages\n"
+"through the standard Odoo Discuss interface.\n"
+"\n"
+"Features:\n"
+"- LINE channel configuration in LiveChat settings\n"
+"- Automatic conversation creation from LINE messages\n"
+"- Support for text, image, video, audio, file, sticker, and location messages\n"
+"- Guest to Partner linking capability\n"
+msgstr ""

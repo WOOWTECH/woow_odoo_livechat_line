@@ -235,11 +235,34 @@ class DiscussChannel(models.Model):
             return None
         return token
 
-    _LINE_MONTHLY_LIMIT_NOTICE = (
-        '本月 LINE 官方帳號的訊息額度已用完（HTTP 429），這則推播送不出去。'
-        '客人傳訊息或按選單後 1 分鐘內送出的回覆不受影響（回覆不計額度）；'
-        '其他訊息要等下個月額度重置，或到 LINE Official Account Manager 升級方案。'
-    )
+    # Every monthly-limit notice names this product, in any language, and no
+    # other notice does: it is how a recent one is recognised (also those
+    # posted before 18.0.2.0.9, when the text was Chinese only).
+    _LINE_MONTHLY_LIMIT_MARK = 'LINE Official Account Manager'
+
+    def _line_notice_env(self):
+        """Environment that writes the notices posted for the staff.
+
+        A staff member who is sending gets them in their own language. A cron,
+        a webhook or OdooBot has no language of its own: then the site rule of
+        woow_line_base applies (Traditional Chinese on a zh_TW site, as before
+        the source text became English).
+        """
+        user = self.env.user
+        lang = user.lang if user._is_internal() and not user._is_superuser() else None
+        if not lang:
+            rule = getattr(self.env['line.api.service'], '_line_message_lang', None)
+            lang = rule() if rule else (self.env.lang or 'en_US')
+        return self.with_context(lang=lang).env
+
+    def _line_monthly_limit_notice(self):
+        return self._line_notice_env()._(
+            "This month's message quota of the LINE Official Account is used up (HTTP 429), "
+            "so this push message cannot be sent. Replies sent within 1 minute after the customer "
+            "writes or taps the menu are not affected (replies do not count towards the quota); "
+            "other messages have to wait until the quota resets next month, or upgrade the plan "
+            "in LINE Official Account Manager."
+        )
     # One monthly-limit notice per conversation per this many hours, so an
     # exhausted quota does not flood the channel with identical warnings.
     _LINE_MONTHLY_LIMIT_NOTICE_HOURS = 6
@@ -253,10 +276,10 @@ class DiscussChannel(models.Model):
         since = fields.Datetime.subtract(fields.Datetime.now(), hours=self._LINE_MONTHLY_LIMIT_NOTICE_HOURS)
         recent = self.env['mail.message'].sudo().search_count([
             ('model', '=', 'discuss.channel'), ('res_id', '=', self.id),
-            ('date', '>=', since), ('body', 'ilike', '訊息額度已用完'),
+            ('date', '>=', since), ('body', 'ilike', self._LINE_MONTHLY_LIMIT_MARK),
         ])
         if not recent:
-            self._post_line_delivery_failure(self._LINE_MONTHLY_LIMIT_NOTICE)
+            self._post_line_delivery_failure(self._line_monthly_limit_notice())
 
     def _post_line_delivery_failure(self, reason):
         """Post a visible warning in the channel when a reply failed to reach LINE.
@@ -274,7 +297,8 @@ class DiscussChannel(models.Model):
         self.ensure_one()
         try:
             self.with_context(from_line_webhook=True).message_post(
-                body=f'⚠️ 這則訊息未能送達 LINE：{reason}',
+                body=self._line_notice_env()._(
+                    "⚠️ This message did not reach LINE: %(reason)s", reason=reason),
                 message_type='comment',
                 subtype_xmlid='mail.mt_comment',
             )
@@ -310,7 +334,8 @@ class DiscussChannel(models.Model):
         )
         if not access_token:
             _logger.error('LINE: Failed to get access token for channel %s', livechat_channel.id)
-            self._post_line_delivery_failure('無法取得 LINE Access Token，請確認 LINE Channel ID / Secret 設定是否正確。')
+            self._post_line_delivery_failure(self._line_notice_env()._(
+                "The LINE access token could not be obtained. Check that the LINE Channel ID / Secret are correct."))
             return
 
         # Build messages
@@ -425,7 +450,8 @@ class DiscussChannel(models.Model):
                         # No response: LINE may or may not have delivered the
                         # reply, so pushing again could show it twice.
                         _logger.error('LINE: Reply to user %s got no response', self.line_user_id)
-                        self._post_line_delivery_failure('LINE API 無回應（網路錯誤），客人可能沒有收到。')
+                        self._post_line_delivery_failure(self._line_notice_env()._(
+                            "The LINE API did not answer (network error); the customer may not have received it."))
                         continue
                     _logger.info('LINE: Reply token rejected (HTTP %s) for user %s, pushing instead',
                                  reply_status, self.line_user_id)
@@ -443,9 +469,11 @@ class DiscussChannel(models.Model):
                     self._post_line_monthly_limit_notice()
                 else:
                     _logger.error('LINE: Failed to send messages to user %s', self.line_user_id)
+                    notice_env = self._line_notice_env()
                     self._post_line_delivery_failure(
-                        f'LINE API 回應失敗（HTTP {status_code}）。' if status_code
-                        else 'LINE API 無回應（網路錯誤）。'
+                        notice_env._("The LINE API returned an error (HTTP %(status)s).", status=status_code)
+                        if status_code
+                        else notice_env._("The LINE API did not answer (network error).")
                     )
 
     def _line_html_to_text(self, body):
