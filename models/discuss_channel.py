@@ -244,16 +244,33 @@ class DiscussChannel(models.Model):
         """Environment that writes the notices posted for the staff.
 
         A staff member who is sending gets them in their own language. A cron,
-        a webhook or OdooBot has no language of its own: then the site rule of
-        woow_line_base applies (Traditional Chinese on a zh_TW site, as before
-        the source text became English).
+        a webhook or OdooBot has no language of its own: then the site rule
+        applies, the one of woow_line_base when it has one, else
+        _line_site_lang (Traditional Chinese on a zh_TW site, as before the
+        source text became English).
         """
         user = self.env.user
         lang = user.lang if user._is_internal() and not user._is_superuser() else None
         if not lang:
             rule = getattr(self.env['line.api.service'], '_line_message_lang', None)
-            lang = rule() if rule else (self.env.lang or 'en_US')
+            lang = rule() if rule else self._line_site_lang()
         return self.with_context(lang=lang).env
+
+    def _line_site_lang(self):
+        """The site language, for a woow_line_base that has no rule of its own.
+
+        The company's language unless it is English (often just the default of
+        a new database), then Traditional Chinese, then whatever the company
+        has. Only active languages count.
+        """
+        active = {code for code, _name in self.env['res.lang'].sudo().get_installed()}
+        company_lang = self.env.company.sudo().partner_id.lang
+        candidates = (
+            company_lang if company_lang and not company_lang.startswith('en') else None,
+            'zh_TW',
+            company_lang,
+        )
+        return next((code for code in candidates if code and code in active), 'en_US')
 
     def _line_monthly_limit_notice(self):
         return self._line_notice_env()._(

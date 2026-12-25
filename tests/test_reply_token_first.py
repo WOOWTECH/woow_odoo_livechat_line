@@ -183,6 +183,13 @@ class TestReplyTokenFirst(TransactionCase):
         self.assertEqual(self._notices('這則訊息未能送達 LINE'), 1)
         self.assertEqual(self._notices('message quota'), 0)
 
+    def test_without_a_staff_member_the_site_language_is_used(self):
+        """OdooBot, cron and webhook: Traditional Chinese on a site that has it."""
+        self.env['res.lang']._activate_lang('zh_TW')
+        self._send(push=429, push_text='{"message":"You have reached your monthly limit."}')
+        self.assertEqual(self._notices('訊息額度已用完'), 1)
+        self.assertEqual(self._notices('message quota'), 0)
+
     def test_a_notice_from_before_the_english_source_still_counts(self):
         old = ('⚠️ 這則訊息未能送達 LINE：本月 LINE 官方帳號的訊息額度已用完（HTTP 429），這則推播送不出去。'
                '其他訊息要等下個月額度重置，或到 LINE Official Account Manager 升級方案。')
